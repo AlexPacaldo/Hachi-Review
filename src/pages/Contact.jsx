@@ -1,5 +1,5 @@
 import PublicFooter from "../components/PublicFooter.jsx";
-import { Mail, Flag, ShieldCheck, Megaphone } from "lucide-react";
+import { Mail, Flag, ShieldCheck } from "lucide-react";
 
 const CONTACT_EMAIL = "alexpacaldo1105@gmail.com";
 
@@ -18,11 +18,6 @@ const CONTACT_METHODS = [
     icon: ShieldCheck,
     title: "Privacy, copyright and takedown requests",
     body: "Requests concerning personal data, or material you own that you want removed, are handled by the same address."
-  },
-  {
-    icon: Megaphone,
-    title: "Advertising enquiries",
-    body: "Questions about advertising on Hachi are welcome. Advertisers can also use Google's advertising platform directly."
   }
 ];
 
@@ -38,7 +33,7 @@ export default function Contact() {
           Most messages get an answer within a few days.
         </p>
         <p>
-          If you are writing about advertising or about Hachi in general, please use the address below. It is the
+          If you are writing about Hachi in general, please use the address below. It is the
           only mailbox for this site.
         </p>
 
@@ -81,14 +76,7 @@ export default function Contact() {
           need to, and Hachi will not ask for them.
         </p>
 
-        <h2>Advertising On This Site</h2>
-        <p>
-          Ads on Hachi are currently served through Monetag. Hachi does not control which ads are shown or the
-          content of the pages they link to. For questions about a specific advert, please contact us using the
-          address above.
-        </p>
-
-        <p>Last updated: 25 October 2026</p>
+        <p>Last updated: 1 November 2026</p>
 
         <PublicFooter />
       </section>

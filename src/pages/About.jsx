@@ -21,8 +21,7 @@ export default function About() {
         <p>
           Hachi is an independent personal project, run and maintained by one individual developer. It is not
           operated by a company, a school, or a university, and it is not affiliated with any exam board or
-          publisher. It is funded entirely by the advertising shown on the site, so there is no subscription and
-          nothing is behind a paywall.
+          publisher. There is no subscription and nothing is behind a paywall.
         </p>
         <p>
           Because it is a one-person project, replies to email may take a little while, and new features arrive when
@@ -42,16 +41,10 @@ export default function About() {
           in it should be treated as an authoritative answer to an exam question.
         </p>
 
-        <h2>How Hachi Is Funded</h2>
+        <h2>Advertising</h2>
         <p>
-          Hachi is supported by advertising, currently served through Monetag. Advertising is what pays for the
-          hosting and the running costs of the site.
-        </p>
-        <p>
-          Hachi does not intentionally send your reviewers, answers, attempt history, or study streak to ad
-          networks. Advertising scripts run in the page and can access browser data available to page scripts.
-          Hachi does not sell personal data, does not broker contact lists, and does not accept payment in
-          exchange for placing ads. The full detail is in the Privacy Policy.
+          Hachi does not currently display advertising or load advertising scripts. The Privacy Policy explains
+          what information the site collects and how it is used.
         </p>
 
         <h2>How Reviews And Content Are Checked</h2>
@@ -74,10 +67,10 @@ export default function About() {
 
         <h2>Getting In Touch</h2>
         <p>
-          Questions about Hachi, a bug report, a takedown request, or an advertising enquiry can all go to the
+          Questions about Hachi, a bug report, or a takedown request can all go to the
           contact address on the Contact Us page, which reaches the person who runs the site directly.
         </p>
-        <p>Last updated: 25 October 2026</p>
+        <p>Last updated: 1 November 2026</p>
 
         <PublicFooter />
       </section>

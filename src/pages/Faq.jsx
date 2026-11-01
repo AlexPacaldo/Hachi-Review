@@ -12,7 +12,7 @@ const QUESTIONS = [
   {
     question: "Is Hachi free?",
     answer: [
-      "Yes, and there is no paid tier, no subscription, and nothing locked behind one. The site is funded by the advertising shown on it, which is why the <Link to=\"/privacy\">privacy policy</Link> is specific about keeping advertising separate from your study material."
+      "Yes, and there is no paid tier, no subscription, and nothing locked behind one. Hachi does not currently display advertising."
     ]
   },
   {
@@ -68,7 +68,7 @@ const QUESTIONS = [
     question: "Where is my data stored?",
     answer: [
       "On your device, in your browser's own storage. Signing in adds a copy under your account so you can use more than one device, and so a cleared cache does not take your reviewers with it.",
-      "Hachi does not publish or sell personal data, and none of your reviewers, answers, or attempt history can be read through the ad networks. The <Link to=\"/privacy\">privacy policy</Link> has the detail."
+      "Hachi does not publish or sell personal data. The <Link to=\"/privacy\">privacy policy</Link> explains what is stored and who can access it."
     ]
   },
   {
@@ -107,10 +107,9 @@ const QUESTIONS = [
     ]
   },
   {
-    question: "How is Hachi funded, and does that affect anything?",
+    question: "Does Hachi show ads?",
     answer: [
-      "Entirely by advertising. There is no subscription and no paywall.",
-      "Advertising is kept away from your study material. Your reviewers, answers, and history cannot be read through the ad networks, and no payment is accepted in exchange for placing an ad. The <Link to=\"/about\">about page</Link> explains how the site is run and by whom."
+      "No. Hachi does not currently display advertising or load advertising scripts. There is no subscription or paywall."
     ]
   }
 ];

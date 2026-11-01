@@ -30,12 +30,12 @@ export const ROUTE_META = {
   "/contact": {
     title: "Contact Us - Hachi",
     description:
-      "Get in touch about Hachi support, bug reports, privacy and takedown requests, or advertising on the site."
+      "Get in touch about Hachi support, bug reports, privacy and takedown requests."
   },
   "/privacy": {
     title: "Privacy Policy - Hachi",
     description:
-      "How Hachi handles your data: what stays on your device, what syncs to your account, and how advertising is kept separate from your study material."
+      "How Hachi handles your data: what stays on your device, what syncs to your account, and how site analytics work."
   },
   "/terms": {
     title: "Terms of Service - Hachi",

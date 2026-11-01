@@ -22,27 +22,19 @@ authorizes a paid call is not.
 
 ## Scripts load and the CSP
 
-`index.html` loads the Monetag zone `11915305` from
-`https://nap5k.com/tag.min.js`. Traffic used to be measured with Vercel Web
-Analytics, which was a second same-origin tag; it is gone. Do not add inline
-scripts: the CSP pins no hash and allows no `'unsafe-inline'` for scripts. A
-same-origin script is allowed by `script-src 'self'`; third-party script hosts
-must be added to the relevant directives in `vercel.json`, which only takes
-effect in production.
+No advertising or analytics vendor script is loaded in `index.html`. Traffic
+used to be measured with Vercel Web Analytics, which was a same-origin tag; it
+is gone. Do not add inline scripts: the CSP pins no hash and allows no
+`'unsafe-inline'` for scripts. A same-origin script is allowed by
+`script-src 'self'`; third-party script hosts must be added to the relevant
+directives in `vercel.json`, which only takes effect in production.
 
 ## Ad networks and the CSP
 
-The Monetag tag needs `https://nap5k.com` in `script-src`. Its known supporting
-script origins are `https://rtmark.net`, `https://my.rtmark.net`,
-`https://*.rtmark.net`, and `https://jhnwr.com`; the known image and beacon
-origins also include `https://5gvci.com` and `https://aichouphaun.com` (and
-its subdomains), plus `https://aichouphaugn.com` (and its subdomains), observed
-as an image host. These are granted only in the directives that need them. Do
-not treat a loaded-but-blocked tag as working:
-the tag once loaded while its beacons were refused by `connect-src`, so verify
-in a production browser that its required requests succeed. The tag runs in the
-page context and can access browser data available to page scripts; CSP does not
-sandbox it, so privacy copy must not claim otherwise.
+No ad network is currently loaded. Google AdSense origins remain allowed in
+the CSP, but no AdSense script is currently loaded. The presence of those
+grants does not mean AdSense is serving ads; the account must be approved and
+Auto ads enabled, and `ads.txt` only authorises Google.
 
 What each directive actually permits, because it decides how wide a grant has to be:
 
@@ -52,11 +44,6 @@ What each directive actually permits, because it decides how wide a grant has to
   out but cannot execute anything.
 - `img-src` only allows image loads. Useful for tracking pixels, harmless otherwise.
 - `frame-src` only allows framing, and the framed document stays on its own origin.
-
-The Google AdSense origins remain allowed in the CSP, but no AdSense script is
-currently loaded. The presence of those grants does not mean AdSense is serving
-ads; the account must be approved and Auto ads enabled, and `ads.txt` only
-authorises Google.
 
 ## Site analytics
 
