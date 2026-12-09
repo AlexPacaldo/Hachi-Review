@@ -26,7 +26,7 @@ import {
   postGenerationRequest
 } from "./generatorApi.js";
 
-const MODE_HINT = "The paper is copied as it is: original wording, original A/B/C/D positions, original numbering. Nothing is rewritten and no item is invented.";
+const MODE_HINT = "Questions and A/B/C/D choices stay as printed. No extra questions are added.";
 
 // An exam paper in, the same exam paper out as a reviewer.
 //
@@ -226,19 +226,37 @@ export default function ExamPaperMode({
       <div className="ai-prompt-panel exam-prompt-panel">
         <p className="exam-mode-hint">{MODE_HINT}</p>
 
-        <div className="generator-form-grid">
-          <label>
-            <span>Reviewer Title</span>
-            <input value={details.title} onChange={(event) => updateDetails("title", event.target.value)} placeholder="Optional: taken from the paper" />
-          </label>
-          <label>
-            <span>Subject</span>
-            <input value={details.subject} onChange={(event) => updateDetails("subject", event.target.value)} placeholder="Optional: taken from the paper" />
-          </label>
+        <div className="generator-step-heading">
+          <span className="generator-step-number" aria-hidden="true">1</span>
+          <div>
+            <h3>Add your exam paper</h3>
+            <p>Upload a PDF or photos, or paste the questions below.</p>
+          </div>
         </div>
 
+        <SourceFileField
+          label="Exam paper"
+          uploadTitle="Choose your exam paper"
+          hint="PDFs, photos, and text files. Click to choose or drag them here."
+          emptyHint="Add up to 6 files. For a multi-page paper, add each page in order."
+          notesLabel="Paper text"
+          notesPlaceholder="Optional: paste the paper's questions here, or use this instead of uploading a file."
+          notesHint={`Pasted text is included with attached files. Include answer key pages if you want to use them. Up to ${MAX_AI_SOURCE_TEXT_LENGTH.toLocaleString()} characters.`}
+          notesCollapsible
+          attachments={attachments}
+          notes={notes}
+          setNotes={setNotes}
+          usedBytes={usedBytes}
+          isReading={isReading}
+          notice={notice}
+          errors={uploadErrors}
+          addFiles={addFiles}
+          removeAttachment={removeAttachment}
+          clearAttachments={clearAttachments}
+        />
+
         <fieldset className="generator-option-group">
-          <legend>Where should the answers come from?</legend>
+          <legend>2. Where should answers come from?</legend>
           <div className="answer-source-options" role="radiogroup" aria-label="Answer source">
             {EXAM_ANSWER_OPTIONS.map((option) => (
               <label
@@ -263,30 +281,24 @@ export default function ExamPaperMode({
           <p className="generator-note">
             <HelpCircle size={15} aria-hidden="true" />
             {answerSource === "extract"
-              ? "Items the paper does not answer are left out of the reviewer and reported back as a count, because a guessed answer is indistinguishable from a real one once it is in the quiz."
-              : "Items the AI is not confident about are left out and reported back as a count rather than guessed at."}
+              ? "Questions without an answer in the paper are left out, not guessed."
+              : "Questions without a reliable answer are left out, not guessed."}
           </p>
         </fieldset>
 
-        <SourceFileField
-          label="Exam paper"
-          uploadTitle="Upload the exam paper"
-          hint="PDF, image, or TXT, MD, CSV, JSON — click to browse or drag files here. Photograph the pages, or attach the PDF. Up to six files."
-          emptyHint="A paper that runs to several pages can be attached as several photos, in page order. Text files are included as source without filling Paper text. Include the answer key pages if you chose to use the paper's own answers."
-          notesLabel="Paper text"
-          notesPlaceholder="Optional: paste the paper's questions here, or use this instead of uploading a file."
-          notesHint={`Pasted text and text-file content are sent alongside the attached files, never instead of them. ${MAX_AI_SOURCE_TEXT_LENGTH.toLocaleString()} characters max.`}
-          attachments={attachments}
-          notes={notes}
-          setNotes={setNotes}
-          usedBytes={usedBytes}
-          isReading={isReading}
-          notice={notice}
-          errors={uploadErrors}
-          addFiles={addFiles}
-          removeAttachment={removeAttachment}
-          clearAttachments={clearAttachments}
-        />
+        <details className="generator-optional-fields">
+          <summary>{details.title || details.subject ? "Edit title or subject" : "Add a title or subject (optional)"}</summary>
+          <div className="generator-form-grid">
+            <label>
+              <span>Reviewer Title</span>
+              <input value={details.title} onChange={(event) => updateDetails("title", event.target.value)} placeholder="We'll name it from the paper" />
+            </label>
+            <label>
+              <span>Subject</span>
+              <input value={details.subject} onChange={(event) => updateDetails("subject", event.target.value)} placeholder="We'll choose one from the paper" />
+            </label>
+          </div>
+        </details>
 
         <label className="generator-checkbox">
           <input type="checkbox" checked={saveOfflineCopy} onChange={(event) => onSaveOfflineChange(event.target.checked)} />

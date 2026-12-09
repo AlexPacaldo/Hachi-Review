@@ -360,19 +360,35 @@ export default function StudyMaterialMode({
   return (
     <>
       <div className="ai-prompt-panel">
-        <div className="generator-form-grid">
-          <label>
-            <span>Reviewer Title</span>
-            <input value={details.title} onChange={(event) => updateDetails("title", event.target.value)} placeholder="Optional: named from your material" />
-          </label>
-          <label>
-            <span>Subject</span>
-            <input value={details.subject} onChange={(event) => updateDetails("subject", event.target.value)} placeholder="Optional: named from your material" />
-          </label>
+        <div className="generator-step-heading">
+          <span className="generator-step-number" aria-hidden="true">1</span>
+          <div>
+            <h3>Add your study material</h3>
+            <p>Choose a file or paste your notes below.</p>
+          </div>
         </div>
 
+        <SourceFileField
+          label="Study material"
+          hint="PDFs, photos, and text files. Click to choose or drag them here."
+          emptyHint="You can add up to 6 files. A photo of your notes works too."
+          notesLabel="Extra Notes"
+          notesPlaceholder="Optional: paste notes here, or use this instead of uploading a file."
+          notesCollapsible
+          attachments={attachments}
+          notes={notes}
+          setNotes={setNotes}
+          usedBytes={usedBytes}
+          isReading={isReading}
+          notice={notice}
+          errors={uploadErrors}
+          addFiles={addFiles}
+          removeAttachment={removeAttachment}
+          clearAttachments={clearAttachments}
+        />
+
         <fieldset className="generator-option-group">
-          <legend>Number of Questions</legend>
+          <legend>2. How many questions?</legend>
           <label className="question-count-control">
             <span className="question-count-value">
               <strong>{targetQuestionCount === "comprehensive" ? "Comprehensive" : targetQuestionCount}</strong>
@@ -398,27 +414,23 @@ export default function StudyMaterialMode({
               checked={targetQuestionCount === "comprehensive"}
               onChange={(event) => setTargetQuestionCount(event.target.checked ? "comprehensive" : "50")}
             />
-            <span>Comprehensive — cover the important material without a fixed count</span>
+            <span>Cover all the important material</span>
           </label>
         </fieldset>
 
-        <SourceFileField
-          label="Study material"
-          hint="PDF, image, or TXT, MD, CSV, JSON — click to browse or drag files here. A photo of your notes works, and images are resized before sending."
-          emptyHint="Attach up to six files. Images are read as pictures, PDFs as documents, and text files are included as source without filling Extra Notes."
-          notesLabel="Extra Notes"
-          notesPlaceholder="Optional: paste notes here, or use this instead of uploading a file."
-          attachments={attachments}
-          notes={notes}
-          setNotes={setNotes}
-          usedBytes={usedBytes}
-          isReading={isReading}
-          notice={notice}
-          errors={uploadErrors}
-          addFiles={addFiles}
-          removeAttachment={removeAttachment}
-          clearAttachments={clearAttachments}
-        />
+        <details className="generator-optional-fields">
+          <summary>{details.title || details.subject ? "Edit title or subject" : "Add a title or subject (optional)"}</summary>
+          <div className="generator-form-grid">
+            <label>
+              <span>Reviewer Title</span>
+              <input value={details.title} onChange={(event) => updateDetails("title", event.target.value)} placeholder="We'll name it from your material" />
+            </label>
+            <label>
+              <span>Subject</span>
+              <input value={details.subject} onChange={(event) => updateDetails("subject", event.target.value)} placeholder="We'll choose one from your material" />
+            </label>
+          </div>
+        </details>
 
         <label className="generator-checkbox">
           <input type="checkbox" checked={saveOfflineCopy} onChange={(event) => onSaveOfflineChange(event.target.checked)} />

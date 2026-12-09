@@ -38,15 +38,15 @@ const GENERATOR_MODES = [
   {
     value: "material",
     label: "Study Material",
-    heading: "Generate Reviewer",
-    description: "Upload notes, a PDF, or a photo of a page. The AI writes new questions from it.",
+    heading: "Start with your notes",
+    description: "Add class notes, a PDF, or a photo. Hachi will turn them into practice questions.",
     icon: Sparkles
   },
   {
     value: "exam",
     label: "Exam Paper",
-    heading: "Import Exam Paper",
-    description: "Upload an existing exam paper. The AI copies it as printed and attaches an answer key.",
+    heading: "Practice with an exam paper",
+    description: "Add a past paper to keep its questions and answer choices as printed.",
     icon: FileText
   }
 ];
@@ -336,8 +336,8 @@ export default function Generator() {
       <section className="section-heading">
         <div>
           <p className="eyebrow">AI Generator</p>
-          <h1>Generate a reviewer</h1>
-          <p className="muted">Upload study material or an existing exam paper, then save the result for offline study.</p>
+          <h1>Create a reviewer</h1>
+          <p className="muted">Choose what you have, then make it ready to study.</p>
           {draftMessage ? <p className="draft-save-note">{draftMessage}</p> : null}
         </div>
         <div className="generator-heading-actions">
@@ -391,11 +391,6 @@ export default function Generator() {
               </div>
             </div>
 
-            <div className="production-note" role="note">
-              <strong>AI limits</strong>
-              <span>Up to 6 attachments totalling 3 MB per request. PDFs that fit the limit are sent as files first; their text is extracted only if the AI cannot read them. Larger files must be split or compressed. Notes are limited to 45,000 characters, reviewers to 150 questions, and AI generation to 8 requests every 10 minutes per signed-in account. Saving a reviewer and taking a quiz work without an account.</span>
-            </div>
-
             {/* Both modes stay mounted and the inactive one is hidden rather than
                 unmounted. Rendering conditionally would throw away the half-finished
                 form on the other tab, including a reviewer already generated there,
@@ -427,6 +422,11 @@ export default function Generator() {
                 onNavigate={navigateToReviewer}
               />
             </div>
+
+            <details className="generator-limits">
+              <summary>File size and usage limits</summary>
+              <p>Attach up to 6 files, with a total size of 3 MB per request. PDFs that fit the limit are sent as files first; their text is extracted only if the AI cannot read them. Larger files must be split or compressed. Notes can be up to 45,000 characters and a reviewer can have up to 150 questions. AI generation allows 8 requests every 10 minutes per signed-in account. Saving a reviewer and taking a quiz work without an account.</p>
+            </details>
           </div>
 
           {errors.length ? (

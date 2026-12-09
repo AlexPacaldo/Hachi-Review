@@ -36,12 +36,14 @@ export default function SourceFileField({
   removeAttachment,
   clearAttachments,
   notesOptional = true,
-  notesHint
+  notesHint,
+  notesCollapsible = false
 }) {
   const inputId = useId();
   const inputRef = useRef(null);
   const [dragActive, setDragActive] = useState(false);
   const dragDepth = useRef(0);
+  const [notesOpen, setNotesOpen] = useState(notesCollapsible && Boolean(notes));
 
   const handleChange = (event) => {
     addFiles(event.target.files);
@@ -57,6 +59,24 @@ export default function SourceFileField({
   };
 
   const budgetUsed = Math.round((usedBytes / MAX_AI_ATTACHMENT_BYTES) * 100);
+  const notesField = (
+    <label className="prompt-box">
+      <span>
+        {notesLabel}
+        {/* The explicit space is load-bearing. JSX drops whitespace-only lines
+            between expressions, so without it the label and the tag join into
+            "Paper textoptional" for anything reading the text content. */}
+        {notesOptional ? <> <em className="optional-tag">optional</em></> : null}
+      </span>
+      <textarea
+        value={notes}
+        maxLength={MAX_AI_SOURCE_TEXT_LENGTH}
+        onChange={(event) => setNotes(event.target.value)}
+        placeholder={notesPlaceholder}
+      />
+      {notesHint ? <span className="source-field-hint">{notesHint}</span> : null}
+    </label>
+  );
 
   return (
     <>
@@ -148,22 +168,16 @@ export default function SourceFileField({
         ) : null}
       </div>
 
-      <label className="prompt-box">
-        <span>
-          {notesLabel}
-          {/* The explicit space is load-bearing. JSX drops whitespace-only lines
-              between expressions, so without it the label and the tag join into
-              "Paper textoptional" for anything reading the text content. */}
-          {notesOptional ? <> <em className="optional-tag">optional</em></> : null}
-        </span>
-        <textarea
-          value={notes}
-          maxLength={MAX_AI_SOURCE_TEXT_LENGTH}
-          onChange={(event) => setNotes(event.target.value)}
-          placeholder={notesPlaceholder}
-        />
-        {notesHint ? <span className="source-field-hint">{notesHint}</span> : null}
-      </label>
+      {notesCollapsible ? (
+        <details
+          className="source-notes-disclosure"
+          open={notesOpen}
+          onToggle={(event) => setNotesOpen(event.currentTarget.open)}
+        >
+          <summary>Or paste text (optional)</summary>
+          {notesField}
+        </details>
+      ) : notesField}
     </>
   );
 }
