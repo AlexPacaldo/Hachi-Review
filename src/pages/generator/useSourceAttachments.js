@@ -4,8 +4,6 @@ import {
   MAX_AI_SOURCE_TEXT_LENGTH,
   MAX_SINGLE_FILE_BYTES,
   MAX_SOURCE_FILES,
-  MIN_EXTRACTED_TEXT_LENGTH,
-  extractPdfText,
   formatBytes,
   getDataUrlBytes,
   isHeicFile,
@@ -44,8 +42,8 @@ function createAttachment({ name, mimeType, size, data, kind, file, width, heigh
 
 // Holds the attached files and the pasted notes for one generator mode, and owns
 // every rule about turning a dropped file into something the endpoint will accept:
-// what the file is, whether it fits, and whether it can be sent as bytes or has to
-// be read into the notes box instead.
+// what the file is, whether it fits, and whether it can be sent as bytes or is
+// already plain text that belongs in the notes box.
 //
 // Both modes use this, because that decision tree is identical whether the material
 // is a module to write questions from or a paper to transcribe. Only what happens
@@ -167,23 +165,9 @@ export function useSourceAttachments({ initialNotes = "" } = {}) {
           continue;
         }
 
-        // A file that will not fit as bytes is not necessarily a dead end: a PDF
-        // carries a text layer that can be read here and sent as text instead.
         if (file.size > budget) {
-          if (!isPdfFile(file)) {
-            nextErrors.push(`${label} is ${formatBytes(file.size)} and does not fit in the ${formatBytes(MAX_AI_ATTACHMENT_BYTES)} upload budget alongside what is already attached. Remove a file, use fewer or smaller images, or paste the text instead.`);
-            continue;
-          }
-
-          const extracted = await extractPdfText(file).catch(() => "");
-
-          if (extracted.length >= MIN_EXTRACTED_TEXT_LENGTH) {
-            notesText = [notesText, extracted].filter(Boolean).join("\n\n").slice(0, MAX_AI_SOURCE_TEXT_LENGTH);
-            addedNames.push(`${label} (text extracted)`);
-            continue;
-          }
-
-          nextErrors.push(`${label} is too large to upload and has no readable text, so it may be a scan. Split it, compress it, or paste the important notes.`);
+          const fileKind = isPdfFile(file) ? "PDF" : "file";
+          nextErrors.push(`${label} is ${formatBytes(file.size)} and does not fit in the ${formatBytes(MAX_AI_ATTACHMENT_BYTES)} upload budget alongside what is already attached. Remove a file, split or compress the ${fileKind}, or paste the text instead.`);
           continue;
         }
 
