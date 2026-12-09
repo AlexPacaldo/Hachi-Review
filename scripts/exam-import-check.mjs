@@ -123,6 +123,26 @@ function makePaperReviewer() {
 let modelReviewer = makePaperReviewer();
 
 let lastModelRequest = null;
+let lastGeminiModel = null;
+let lastOpenRouterModel = null;
+let lastGroqModel = null;
+let lastGroqRequest = null;
+let providerFailures = new Set();
+let modelFailures = new Set();
+let providerCalls = [];
+const GEMINI_MODEL_CATALOG = [
+  { name: "models/gemini-3.10-flash-lite", baseModelId: "gemini-3.10-flash-lite", supportedGenerationMethods: ["generateContent"] },
+  { name: "models/gemini-3.8-flash", baseModelId: "gemini-3.8-flash", supportedGenerationMethods: ["generateContent"] },
+  { name: "models/gemini-99-embedding", baseModelId: "gemini-99-embedding", supportedGenerationMethods: ["generateContent"] },
+  { name: "models/gemini-99-preview", baseModelId: "gemini-99-preview", supportedGenerationMethods: ["embedContent"] }
+];
+const GROQ_MODEL_CATALOG = [
+  { id: "qwen/qwen3-32b", active: true, context_window: 131072, supported_parameters: ["temperature"] },
+  { id: "qwen/qwen2.5-vl-72b-instruct", active: true, context_window: 32768, input_modalities: ["text", "image"], supported_parameters: ["temperature", "response_format"] },
+  { id: "openai/gpt-oss-20b", active: true, context_window: 131072, input_modalities: ["text"] },
+  { id: "qwen/qwen3-retired-32b", active: false, context_window: 131072, input_modalities: ["text"] },
+  { id: "whisper-large-v3", active: true, context_window: 8192 }
+];
 
 globalThis.fetch = async (url, options = {}) => {
   const target = String(url);
@@ -135,13 +155,42 @@ globalThis.fetch = async (url, options = {}) => {
     return jsonResponse([{ allowed: true, remaining: 7, resetMs: 600000 }]);
   }
 
+  if (target.startsWith("https://generativelanguage.googleapis.com") && target.includes("?pageSize=")) {
+    return jsonResponse({ models: GEMINI_MODEL_CATALOG });
+  }
+
   if (target.includes("generativelanguage.googleapis.com")) {
+    providerCalls.push("gemini");
+    lastGeminiModel = target.match(/\/models\/([^:]+):generateContent/)?.[1] || null;
     lastModelRequest = JSON.parse(options.body);
+    if (providerFailures.has("gemini")) return jsonResponse({ error: { message: "Gemini unavailable" } }, 503);
+    if (modelFailures.has(lastGeminiModel)) return jsonResponse({ error: { message: "Gemini model unavailable" } }, 404);
     return jsonResponse({ candidates: [{ content: { parts: [{ text: JSON.stringify(modelReviewer) }] } }] });
+  }
+
+  if (target.includes("openrouter.ai")) {
+    providerCalls.push("openrouter");
+    lastOpenRouterModel = JSON.parse(options.body).model;
+    if (providerFailures.has("openrouter")) return jsonResponse({ error: { message: "OpenRouter unavailable" } }, 503);
+    return openAiResponse();
+  }
+
+  if (target.includes("api.groq.com")) {
+    if (target.endsWith("/models")) return jsonResponse({ data: GROQ_MODEL_CATALOG });
+    providerCalls.push("groq");
+    lastGroqRequest = JSON.parse(options.body);
+    lastGroqModel = lastGroqRequest.model;
+    if (providerFailures.has("groq")) return jsonResponse({ error: { message: "Groq unavailable" } }, 503);
+    if (modelFailures.has(lastGroqModel)) return jsonResponse({ error: { message: "Groq model unavailable" } }, 404);
+    return openAiResponse();
   }
 
   throw new Error(`unstubbed fetch to ${target}`);
 };
+
+function openAiResponse() {
+  return jsonResponse({ choices: [{ message: { content: JSON.stringify(modelReviewer) } }] });
+}
 
 function jsonResponse(payload, status = 200) {
   return new Response(JSON.stringify(payload), {
@@ -277,6 +326,99 @@ section("a paper with nothing to answer says so instead of failing blankly");
   check("the message names no provider", /gemini|openrouter|groq/i.test(response.payload.error || ""), false);
 
   modelReviewer = makePaperReviewer();
+}
+
+section("Gemini chooses active catalog models and retries model-specific failures");
+{
+  providerFailures = new Set();
+  modelFailures = new Set();
+  providerCalls = [];
+  process.env.GEMINI_MODEL = "retired/gemini-model";
+
+  const automatic = await call({ mode: "exam_import", answerSource: "solve", sourceText: PAPER_TEXT });
+  check("Gemini succeeds using a catalog model", automatic.statusCode, 200);
+  check("the retired environment override is ignored", lastGeminiModel, "gemini-3.10-flash-lite");
+  check("unsupported catalog entries are not selected", /embedding|preview/.test(lastGeminiModel || ""), false);
+
+  modelFailures = new Set(["gemini-3.10-flash-lite"]);
+  providerCalls = [];
+  const alternate = await call({ mode: "exam_import", answerSource: "solve", sourceText: PAPER_TEXT });
+  check("Gemini tries another catalog model after a model-specific 404", alternate.statusCode, 200);
+  check("the alternate active model is used", lastGeminiModel, "gemini-3.8-flash");
+  check("only the failed and alternate Gemini models were tried", providerCalls, ["gemini", "gemini"]);
+
+  modelFailures = new Set();
+  delete process.env.GEMINI_MODEL;
+}
+
+section("provider failures reach configured backup AIs");
+{
+  providerFailures = new Set(["gemini", "openrouter"]);
+  providerCalls = [];
+  process.env.OPENROUTER_API_KEY = "stub-openrouter-key";
+  process.env.GROQ_API_KEY = "stub-groq-key";
+  process.env.OPENROUTER_MODEL = "qwen/qwen2.5-vl-72b-instruct:free";
+  process.env.GROQ_MODEL = "retired/groq-model";
+
+  const response = await call({ mode: "exam_import", answerSource: "solve", sourceText: PAPER_TEXT });
+
+  check("the request recovers through the last configured provider", response.statusCode, 200);
+  check("providers are tried in configured order", providerCalls, ["gemini", "openrouter", "groq"]);
+  check("the fallback response contains imported items", response.payload.generatedQuestionCount, 2);
+  check("OpenRouter automatically selects an available free model", lastOpenRouterModel, "openrouter/free");
+  check("Groq selects a current model from its catalog", lastGroqModel, "qwen/qwen3-32b");
+
+  providerFailures = new Set(["gemini"]);
+  providerCalls = [];
+  const recovered = await call({ mode: "exam_import", answerSource: "solve", sourceText: PAPER_TEXT });
+  check("the first backup can recover without calling later providers", recovered.statusCode, 200);
+  check("later providers are skipped after recovery", providerCalls, ["gemini", "openrouter"]);
+
+  delete process.env.OPENROUTER_API_KEY;
+  delete process.env.GROQ_API_KEY;
+  delete process.env.OPENROUTER_MODEL;
+  delete process.env.GROQ_MODEL;
+  providerFailures = new Set(["gemini"]);
+  providerCalls = [];
+  const noBackup = await call({ mode: "exam_import", answerSource: "solve", sourceText: PAPER_TEXT });
+  check("a missing backup is reported safely", /no backup AI is configured/i.test(noBackup.payload.error || ""), true);
+  check("only the configured provider was called", providerCalls, ["gemini"]);
+
+  providerFailures = new Set();
+}
+
+section("Groq retries other catalog models and keeps image requests on vision models");
+{
+  process.env.OPENROUTER_API_KEY = "stub-openrouter-key";
+  process.env.GROQ_API_KEY = "stub-groq-key";
+  providerFailures = new Set(["gemini", "openrouter"]);
+  modelFailures = new Set(["qwen/qwen3-32b"]);
+  providerCalls = [];
+
+  const alternate = await call({ mode: "exam_import", answerSource: "solve", sourceText: PAPER_TEXT });
+  check("Groq recovers with a second active model", alternate.statusCode, 200);
+  check("the next catalog model replaces the unavailable one", lastGroqModel, "qwen/qwen2.5-vl-72b-instruct");
+  check("each provider and the two Groq choices were tried", providerCalls, ["gemini", "openrouter", "groq", "groq"]);
+
+  providerFailures = new Set(["gemini", "openrouter"]);
+  modelFailures = new Set();
+  providerCalls = [];
+  process.env.GROQ_VISION_MODEL = "retired/groq-vision-model";
+  const imageRequest = await call({
+    mode: "exam_import",
+    answerSource: "solve",
+    sourceText: PAPER_TEXT,
+    files: ONE_PHOTO
+  });
+  check("the image request succeeds through a vision model", imageRequest.statusCode, 200);
+  check("Groq ignores the retired vision override", lastGroqModel, "qwen/qwen2.5-vl-72b-instruct");
+  check("the image is included in Groq's request", lastGroqRequest.messages[1].content.some((part) => part.type === "image_url"), true);
+
+  providerFailures = new Set();
+  modelFailures = new Set();
+  delete process.env.OPENROUTER_API_KEY;
+  delete process.env.GROQ_API_KEY;
+  delete process.env.GROQ_VISION_MODEL;
 }
 
 section("attachments arrive however the caller sent them");

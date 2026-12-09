@@ -2,25 +2,24 @@ import { createClient } from "@supabase/supabase-js";
 import { CHOICE_LETTERS, findChoiceBalanceIssues, getChoiceBalanceIssue, getQuestionStyle } from "../src/utils/quizUtils.js";
 
 const GEMINI_ENDPOINT = "https://generativelanguage.googleapis.com/v1beta/models";
-const DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite";
 const AI_PROVIDERS = [
   {
     name: "Gemini",
     kind: "gemini",
     endpoint: GEMINI_ENDPOINT,
     apiKeyEnv: "GEMINI_API_KEY",
-    modelEnv: "GEMINI_MODEL",
-    defaultModel: DEFAULT_GEMINI_MODEL
+    modelSelector: "gemini",
+    supportsVision: true
   },
   {
     name: "OpenRouter",
     kind: "openai",
     endpoint: "https://openrouter.ai/api/v1/chat/completions",
     apiKeyEnv: "OPENROUTER_API_KEY",
-    modelEnv: "OPENROUTER_MODEL",
-    defaultModel: "qwen/qwen2.5-vl-72b-instruct:free",
+    modelSelector: "openrouter",
+    defaultModel: "openrouter/free",
     supportsVision: true,
-    supportsJsonMode: false,
+    supportsJsonMode: true,
     maxTokens: 16384,
     timeoutMs: 90000
   },
@@ -29,27 +28,16 @@ const AI_PROVIDERS = [
     kind: "openai",
     endpoint: "https://api.groq.com/openai/v1/chat/completions",
     apiKeyEnv: "GROQ_API_KEY",
-    modelEnv: "GROQ_MODEL",
-    defaultModel: "meta-llama/llama-4-scout-17b-16e-instruct",
+    modelSelector: "groq",
     supportsVision: true,
     supportsJsonMode: true,
     maxTokens: 8192,
     timeoutMs: 60000
-  },
-  {
-    name: "Groq Vision",
-    kind: "openai",
-    endpoint: "https://api.groq.com/openai/v1/chat/completions",
-    apiKeyEnv: "GROQ_API_KEY",
-    modelEnv: "GROQ_VISION_MODEL",
-    defaultModel: "meta-llama/llama-4-scout-17b-16e-instruct",
-    supportsVision: true,
-    supportsJsonMode: false,
-    visionOnly: true,
-    maxTokens: 8192,
-    timeoutMs: 90000
   }
 ];
+const MODEL_CATALOG_CACHE_MS = 5 * 60 * 1000;
+const MODEL_CATALOG_TIMEOUT_MS = 10000;
+const MAX_DYNAMIC_MODEL_CHOICES = 3;
 const MAX_SOURCE_LENGTH = 45000;
 // The total, across every attachment on one request, not per file. This is a base64
 // character count, which is what the body actually carries. It has to stay in step
@@ -92,6 +80,8 @@ function toClientErrorMessage(error) {
 }
 const rateLimitStore = globalThis.__hachiRateLimitStore || new Map();
 globalThis.__hachiRateLimitStore = rateLimitStore;
+const modelCatalogCache = globalThis.__hachiModelCatalogCache || new Map();
+globalThis.__hachiModelCatalogCache = modelCatalogCache;
 
 // Counts the calls this request may still make to a paid provider. Passed into
 // requestReviewerWithFallback rather than read from a global, so two requests
@@ -1571,8 +1561,178 @@ async function requestReviewerFromGemini({ apiKey, model, parts, timeoutMs, sche
   }
 }
 
-function getProviderModel(provider) {
-  return process.env[provider.modelEnv] || provider.defaultModel;
+async function loadModelCatalog({ cacheKey, providerName, url, headers, getModels }) {
+  const cached = modelCatalogCache.get(cacheKey);
+  const now = Date.now();
+
+  if (cached?.expiresAt > now) return cached.promise || cached.models;
+
+  const entry = { expiresAt: now + MODEL_CATALOG_CACHE_MS, models: null, promise: null };
+  entry.promise = (async () => {
+    try {
+      const response = await fetchWithTimeout(url, { method: "GET", headers }, MODEL_CATALOG_TIMEOUT_MS, `${providerName} model catalog`);
+      const data = await response.json().catch(() => ({}));
+
+      if (!response.ok) {
+        const error = new Error(data?.error?.message || `${providerName} model catalog request failed.`);
+        error.statusCode = response.status;
+        throw error;
+      }
+
+      const models = getModels(data);
+      if (!Array.isArray(models)) {
+        const error = new Error(`${providerName} returned an invalid model catalog.`);
+        error.statusCode = 502;
+        throw error;
+      }
+
+      entry.models = models;
+      entry.expiresAt = Date.now() + MODEL_CATALOG_CACHE_MS;
+      return models;
+    } catch (error) {
+      if (cached?.models?.length) {
+        console.warn(`[${providerName}] Model catalog refresh failed; using its last cached model list.`);
+        entry.models = cached.models;
+        entry.expiresAt = Date.now() + MODEL_CATALOG_CACHE_MS;
+        return cached.models;
+      }
+      modelCatalogCache.delete(cacheKey);
+      throw error;
+    } finally {
+      entry.promise = null;
+    }
+  })();
+
+  modelCatalogCache.set(cacheKey, entry);
+  return entry.promise;
+}
+
+function compareModelVersions(left, right) {
+  const leftParts = String(left || "").match(/\d+(?:\.\d+)*/)?.[0].split(".").map(Number) || [];
+  const rightParts = String(right || "").match(/\d+(?:\.\d+)*/)?.[0].split(".").map(Number) || [];
+
+  for (let index = 0; index < Math.max(leftParts.length, rightParts.length); index += 1) {
+    const difference = (rightParts[index] || 0) - (leftParts[index] || 0);
+    if (difference) return difference;
+  }
+  return 0;
+}
+
+function getGeminiVariantRank(modelId) {
+  const id = String(modelId || "").toLowerCase();
+  if (id.includes("flash-lite")) return 0;
+  if (id.includes("flash")) return 1;
+  if (id.includes("neon") || id.includes("hydrogen")) return 2;
+  if (id.includes("pro") || id.includes("carbon")) return 3;
+  return 4;
+}
+
+async function getGeminiModelChoices(apiKey) {
+  const models = await loadModelCatalog({
+    cacheKey: "gemini",
+    providerName: "Gemini",
+    url: `${GEMINI_ENDPOINT}?pageSize=1000`,
+    headers: { "x-goog-api-key": apiKey },
+    getModels: (data) => data?.models
+  });
+  const excludedModelPattern = /embedding|embed|image|audio|tts|live|transcrib|speech|robot|computer-use/i;
+
+  const modelIds = models
+    .filter((model) => model?.supportedGenerationMethods?.includes("generateContent"))
+    .map((model) => String(model.baseModelId || model.name || "").replace(/^models\//, ""))
+    .filter((modelId) => /^gemini-/i.test(modelId) && !excludedModelPattern.test(modelId));
+  return [...new Set(modelIds)]
+    .sort((left, right) => compareModelVersions(left, right)
+      || getGeminiVariantRank(left) - getGeminiVariantRank(right)
+      || left.localeCompare(right))
+    .slice(0, MAX_DYNAMIC_MODEL_CHOICES)
+    .map((model) => ({ model, supportsVision: true }));
+}
+
+function getGroqModelId(model) {
+  return String(model?.id || "").trim();
+}
+
+function isGroqChatModel(model) {
+  const modelId = getGroqModelId(model);
+  if (!modelId || model.active === false) return false;
+  if (/whisper|audio|tts|embed|guard|transcrib|speech|orpheus/i.test(modelId)) return false;
+  return true;
+}
+
+function isGroqVisionModel(model) {
+  const modelId = getGroqModelId(model);
+  const capabilityMetadata = model.capabilities && typeof model.capabilities === "object" ? model.capabilities : {};
+  const modalities = [
+    model.input_modalities,
+    model.inputModalities,
+    model.modalities
+  ].flatMap((value) => Array.isArray(value) ? value : value ? [value] : [])
+    .map((value) => String(value).toLowerCase());
+  const hasCapabilityMetadata = modalities.length > 0 || typeof capabilityMetadata.vision === "boolean";
+
+  if (hasCapabilityMetadata) {
+    return capabilityMetadata.vision === true
+      || modalities.some((modality) => modality === "image" || modality.includes("vision"));
+  }
+
+  return /vision|[-.]vl(?:[-.]|$)|llama-4-(?:scout|maverick)/i.test(modelId);
+}
+
+function supportsGroqJsonMode(model) {
+  const supportedParameters = model.supported_parameters || model.supportedParameters;
+  return !Array.isArray(supportedParameters) || supportedParameters.includes("response_format");
+}
+
+function getGroqModelRank(model) {
+  const modelId = getGroqModelId(model).toLowerCase();
+  if (/^qwen\/qwen/.test(modelId)) return 0;
+  if (/^openai\/gpt-oss-20b$/.test(modelId)) return 1;
+  if (/^openai\/gpt-oss-120b$/.test(modelId)) return 2;
+  return 3;
+}
+
+function compareGroqModelOrder(left, right) {
+  const rankDifference = getGroqModelRank(left) - getGroqModelRank(right);
+  if (rankDifference) return rankDifference;
+
+  const leftId = getGroqModelId(left).toLowerCase();
+  const rightId = getGroqModelId(right).toLowerCase();
+  if (leftId.startsWith("qwen/qwen") && rightId.startsWith("qwen/qwen")) {
+    const versionDifference = compareModelVersions(
+      leftId.replace(/^qwen\/qwen/, ""),
+      rightId.replace(/^qwen\/qwen/, "")
+    );
+    if (versionDifference) return versionDifference;
+  }
+  return Number(right.context_window || 0) - Number(left.context_window || 0)
+    || leftId.localeCompare(rightId);
+}
+
+async function getGroqModelChoices(apiKey, { requiresVision }) {
+  const models = await loadModelCatalog({
+    cacheKey: "groq",
+    providerName: "Groq",
+    url: "https://api.groq.com/openai/v1/models",
+    headers: { Authorization: `Bearer ${apiKey}` },
+    getModels: (data) => data?.data
+  });
+  const eligible = models.filter((model) => isGroqChatModel(model) && (!requiresVision || isGroqVisionModel(model)));
+
+  return eligible
+    .sort(compareGroqModelOrder)
+    .slice(0, MAX_DYNAMIC_MODEL_CHOICES)
+    .map((model) => ({
+      model: getGroqModelId(model),
+      supportsVision: isGroqVisionModel(model),
+      supportsJsonMode: supportsGroqJsonMode(model)
+    }));
+}
+
+async function getProviderModelChoices(provider, { apiKey, requiresVision }) {
+  if (provider.modelSelector === "gemini") return getGeminiModelChoices(apiKey);
+  if (provider.modelSelector === "groq") return getGroqModelChoices(apiKey, { requiresVision });
+  return [{ model: provider.defaultModel, supportsVision: provider.supportsVision }];
 }
 
 function getProviderTimeoutMs(provider) {
@@ -1733,68 +1893,100 @@ async function requestReviewerWithFallback({ parts, hasReadableMaterial, request
 
   async function runProviderChain(partsToUse, readable) {
     for (const [index, provider] of providersFor(readable).entries()) {
-      // The single choke point for every upstream call. Falling through to the next
-      // provider costs a unit too, so a broken chain cannot quietly multiply the bill.
-      if (!budget?.take()) {
-        const error = new Error(
-          attempts.length
-            ? "The AI providers are all busy after several attempts. Try again in a moment."
-            : "This request used up its AI call allowance. Try again in a few minutes."
-        );
-        error.statusCode = 429;
-        error.isClientSafe = true;
-        error.providerAttempts = attempts;
-        throw error;
-      }
-
-      const timeoutMs = getProviderTimeoutMs(provider);
+      const apiKey = process.env[provider.apiKeyEnv];
+      let modelChoices;
 
       try {
-        const apiKey = process.env[provider.apiKeyEnv];
-        const model = getProviderModel(provider);
-        const reviewer = provider.kind === "gemini"
-          ? await requestReviewerFromGemini({ apiKey, model, parts: partsToUse, timeoutMs, schema })
-          : await requestReviewerFromOpenAi({ provider, apiKey, model, parts: partsToUse, hasReadableMaterial: readable, timeoutMs });
-
-        if (attempts.length) {
-          console.warn(`[${requestId}] Recovered with ${provider.name} after ${attempts.length} earlier failure(s).`);
-        }
-        return { reviewer };
+        modelChoices = await getProviderModelChoices(provider, { apiKey, requiresVision });
       } catch (error) {
         attempts.push({ provider: provider.name, error });
-        console.warn(`[${requestId}] ${provider.name} failed (${error?.statusCode || "unknown"}): ${error?.message || "Unknown error"}`);
+        console.warn(`[${requestId}] ${provider.name} model selection failed (${error?.statusCode || "unknown"}): ${error?.message || "Unknown error"}`);
+        continue;
+      }
 
-        if (error?.isUnreadableFile) {
-          // Only give up once no remaining provider is able to read the attachment. An
-          // image counts even when there is pasted text, because the alternative is
-          // answering from the notes while the file the person uploaded goes unread.
-          const rescuable = providersFor(readable).slice(index + 1).some((next) => next.supportsVision)
-            && (dependsOnFile || hasImageAttachment);
+      if (!modelChoices.length) {
+        const error = new Error("No compatible AI model is currently available.");
+        error.statusCode = 503;
+        attempts.push({ provider: provider.name, error });
+        console.warn(`[${requestId}] ${provider.name} has no compatible model for this request.`);
+        continue;
+      }
 
-          if (!rescuable) {
-            const tooLarge = /expected pattern|function_payload_too_large|payload too large|request entity too large/i
-              .test(error.message || "");
-
-            // Wording is written here rather than passed up from the provider, because
-            // a provider message names the provider and the model. The size case still
-            // gets its own hint so the interface can suggest pasting text instead.
-            const finalError = new Error(
-              tooLarge
-                ? `That ${attachmentKind} is too large to send to the AI after browser encoding. Compress or split the file, or paste the study material as text to keep going.`
-                : dependsOnFile
-                  ? `The AI providers that can read this ${attachmentKind} are unavailable, and the file has no readable text to fall back on. Paste the study material as text to keep going.`
-                  : GENERIC_AI_FAILURE_MESSAGE
-            );
-            finalError.statusCode = tooLarge ? 413 : 422;
-            finalError.isClientSafe = true;
-            finalError.providerAttempts = attempts;
-            throw finalError;
-          }
-        }
-
-        if (error?.isNonRetryable) {
+      for (const [modelIndex, choice] of modelChoices.entries()) {
+        // The single choke point for every upstream call. Model discovery is cached,
+        // and every generation attempt still consumes the request's bounded budget.
+        if (!budget?.take()) {
+          const error = new Error(
+            attempts.length
+              ? "The AI providers are all busy after several attempts. Try again in a moment."
+              : "This request used up its AI call allowance. Try again in a few minutes."
+          );
+          error.statusCode = 429;
+          error.isClientSafe = true;
           error.providerAttempts = attempts;
           throw error;
+        }
+
+        const timeoutMs = getProviderTimeoutMs(provider);
+
+        try {
+          const reviewer = provider.kind === "gemini"
+            ? await requestReviewerFromGemini({ apiKey, model: choice.model, parts: partsToUse, timeoutMs, schema })
+            : await requestReviewerFromOpenAi({
+              provider: {
+                ...provider,
+                supportsVision: choice.supportsVision,
+                supportsJsonMode: choice.supportsJsonMode ?? provider.supportsJsonMode
+              },
+              apiKey,
+              model: choice.model,
+              parts: partsToUse,
+              hasReadableMaterial: readable,
+              timeoutMs
+            });
+
+          if (attempts.length) {
+            console.warn(`[${requestId}] Recovered with ${provider.name} after ${attempts.length} earlier failure(s).`);
+          }
+          return { reviewer };
+        } catch (error) {
+          attempts.push({ provider: provider.name, error });
+          console.warn(`[${requestId}] ${provider.name} failed (${error?.statusCode || "unknown"}): ${error?.message || "Unknown error"}`);
+
+          if (error?.isUnreadableFile) {
+            // Only give up once no remaining provider is able to read the attachment. An
+            // image counts even when there is pasted text, because the alternative is
+            // answering from the notes while the file the person uploaded goes unread.
+            const rescuable = modelChoices.slice(modelIndex + 1).some((next) => next.supportsVision)
+              || providersFor(readable).slice(index + 1).some((next) => next.supportsVision);
+
+            if (!rescuable || !(dependsOnFile || hasImageAttachment)) {
+              const tooLarge = /expected pattern|function_payload_too_large|payload too large|request entity too large/i
+                .test(error.message || "");
+
+              // Wording is written here rather than passed up from the provider, because
+              // a provider message names the provider and the model. The size case still
+              // gets its own hint so the interface can suggest pasting text instead.
+              const finalError = new Error(
+                tooLarge
+                  ? `That ${attachmentKind} is too large to send to the AI after browser encoding. Compress or split the file, or paste the study material as text to keep going.`
+                  : dependsOnFile
+                    ? `The AI providers that can read this ${attachmentKind} are unavailable, and the file has no readable text to fall back on. Paste the study material as text to keep going.`
+                    : GENERIC_AI_FAILURE_MESSAGE
+              );
+              finalError.statusCode = tooLarge ? 413 : 422;
+              finalError.isClientSafe = true;
+              finalError.providerAttempts = attempts;
+              throw finalError;
+            }
+          }
+
+          if (error?.isNonRetryable) {
+            error.providerAttempts = attempts;
+            throw error;
+          }
+
+          if (error?.statusCode !== 400 && error?.statusCode !== 404) break;
         }
       }
     }
@@ -1850,6 +2042,13 @@ async function requestReviewerWithFallback({ parts, hasReadableMaterial, request
   // Report the primary provider's failure, which is the most representative, and
   // carry the full attempt list so the server log shows where the chain stopped.
   if (chainError?.message === "__chain_exhausted__") chainError = null;
+  if (providers.length === 1) {
+    const error = new Error("The AI service is unavailable, and no backup AI is configured for this deployment. Please contact the site owner.");
+    error.statusCode = 503;
+    error.isClientSafe = true;
+    error.providerAttempts = attempts;
+    throw error;
+  }
   const primaryError = attempts[0]?.error || chainError;
   const error = primaryError || new Error("Every AI provider failed to generate a reviewer.");
   error.providerAttempts = attempts;
