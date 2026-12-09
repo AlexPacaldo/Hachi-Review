@@ -12,6 +12,7 @@ import {
   MAX_REVIEWER_QUESTIONS,
   MIN_EXTRACTED_TEXT_LENGTH,
   checkAiRateLimit,
+  combineSourceText,
   extractPdfText,
   getFriendlyGenerationError,
   isUnreadableFileError,
@@ -47,6 +48,7 @@ export default function StudyMaterialMode({
   const { configured, session, user } = useAuth();
   const {
     attachments,
+    attachedText,
     notes,
     setNotes,
     errors: uploadErrors,
@@ -78,7 +80,7 @@ export default function StudyMaterialMode({
   const difficulty = draft.difficulty || "mixed";
   const questionType = draft.questionType || "multiple_choice";
 
-  const sourceText = notes.trim().slice(0, MAX_AI_SOURCE_TEXT_LENGTH);
+  const sourceText = combineSourceText(notes, attachedText);
   const signInError = getSignInError({ configured, session });
   const isBusy = progress.isRunning || extendProgress.isRunning;
   // Upload problems are reported by the upload field itself, next to the control
@@ -198,7 +200,7 @@ export default function StudyMaterialMode({
         targetQuestionCount,
         difficulty,
         questionType,
-        hasUploadedFile: activeFiles.length > 0,
+        hasUploadedFile: attachments.length > 0,
         sourceLength: activeSourceText.length
       });
       setMessage("");
@@ -211,13 +213,14 @@ export default function StudyMaterialMode({
         const extractedText = await extractPdfText(localFile).catch(() => "");
 
         if (extractedText.length >= MIN_EXTRACTED_TEXT_LENGTH) {
-          setNotes(extractedText);
+          const fallbackSourceText = combineSourceText(sourceText, extractedText);
+          setNotes((currentNotes) => combineSourceText(currentNotes, extractedText));
           // Awaited, so the outer finally does not release the busy hold while the
           // retry is still running.
           await generate({
             regenerate,
             triedTextFallback: true,
-            sourceTextOverride: extractedText,
+            sourceTextOverride: fallbackSourceText,
             files: [],
             carriedMessage: "The AI could not read the uploaded file, so its text was extracted into Extra Notes. Retrying..."
           });
@@ -402,7 +405,7 @@ export default function StudyMaterialMode({
         <SourceFileField
           label="Study material"
           hint="PDF, image, or TXT, MD, CSV, JSON — click to browse or drag files here. A photo of your notes works, and images are resized before sending."
-          emptyHint="Attach up to six files. Images are read as pictures, PDFs as documents, and text files fill the notes box instead."
+          emptyHint="Attach up to six files. Images are read as pictures, PDFs as documents, and text files are included as source without filling Extra Notes."
           notesLabel="Extra Notes"
           notesPlaceholder="Optional: paste notes here, or use this instead of uploading a file."
           attachments={attachments}

@@ -18,13 +18,14 @@ import {
 // One attachment, whatever it came from. kind decides what the picker draws, and
 // size is what actually goes over the wire, not the size of the file on disk, since
 // an image has usually been downscaled by the time it gets here.
-function createAttachment({ name, mimeType, size, data, kind, file, width, height, originalSize }) {
+function createAttachment({ name, mimeType, size, data, kind, file, width, height, originalSize, text = "" }) {
   return {
     id: `${name}-${size}-${mimeType}`,
     name,
     mimeType,
     size,
     data,
+    text,
     kind,
     width: width || 0,
     height: height || 0,
@@ -42,8 +43,8 @@ function createAttachment({ name, mimeType, size, data, kind, file, width, heigh
 
 // Holds the attached files and the pasted notes for one generator mode, and owns
 // every rule about turning a dropped file into something the endpoint will accept:
-// what the file is, whether it fits, and whether it can be sent as bytes or is
-// already plain text that belongs in the notes box.
+// what the file is, whether it fits, and whether its content belongs in the prompt
+// or can be sent as an attachment.
 //
 // Both modes use this, because that decision tree is identical whether the material
 // is a module to write questions from or a paper to transcribe. Only what happens
@@ -84,6 +85,13 @@ export function useSourceAttachments({ initialNotes = "" } = {}) {
 
   const usedBytes = useMemo(
     () => attachments.reduce((total, attachment) => total + attachment.size, 0),
+    [attachments]
+  );
+  const attachedText = useMemo(
+    () => attachments
+      .filter((attachment) => attachment.kind === "text" && attachment.text)
+      .map((attachment) => `Contents of ${attachment.name}:\n${attachment.text}`)
+      .join("\n\n"),
     [attachments]
   );
 
@@ -133,9 +141,9 @@ export function useSourceAttachments({ initialNotes = "" } = {}) {
 
     const nextErrors = [];
     const addedNames = [];
+    const attachmentIds = new Set(attachments.map((attachment) => attachment.id));
     let budget = MAX_AI_ATTACHMENT_BYTES - usedBytes;
     let currentCount = attachments.length;
-    let notesText = notes;
 
     try {
       for (const file of incoming) {
@@ -160,8 +168,22 @@ export function useSourceAttachments({ initialNotes = "" } = {}) {
 
         if (isTextFile(file)) {
           const text = await readFileAsText(file);
-          notesText = [notesText, text].filter(Boolean).join("\n\n").slice(0, MAX_AI_SOURCE_TEXT_LENGTH);
-          addedNames.push(`${label} (text loaded)`);
+          const attachment = createAttachment({
+            name: label,
+            mimeType: file.type || "text/plain",
+            size: 0,
+            data: "",
+            kind: "text",
+            file,
+            originalSize: file.size,
+            text: text.slice(0, MAX_AI_SOURCE_TEXT_LENGTH)
+          });
+          if (!attachmentIds.has(attachment.id)) {
+            addAttachment(attachment);
+            attachmentIds.add(attachment.id);
+            currentCount += 1;
+          }
+          addedNames.push(`${label} (text ready)`);
           continue;
         }
 
@@ -180,13 +202,17 @@ export function useSourceAttachments({ initialNotes = "" } = {}) {
           continue;
         }
 
+        if (attachmentIds.has(attachment.id)) {
+          addedNames.push(label);
+          continue;
+        }
+
         budget -= attachment.size;
         currentCount += 1;
         addAttachment(attachment);
+        attachmentIds.add(attachment.id);
         addedNames.push(label);
       }
-
-      if (notesText !== notes) setNotes(notesText);
 
       if (addedNames.length) {
         const summary = addedNames.length === 1 ? addedNames[0] : `${addedNames.length} files ready`;
@@ -199,7 +225,7 @@ export function useSourceAttachments({ initialNotes = "" } = {}) {
     } finally {
       setIsReading(false);
     }
-  }, [acceptFile, addAttachment, attachments.length, notes, usedBytes]);
+  }, [acceptFile, addAttachment, attachments, usedBytes]);
 
   const removeAttachment = useCallback((id) => {
     setAttachments((current) => {
@@ -229,11 +255,14 @@ export function useSourceAttachments({ initialNotes = "" } = {}) {
     notice,
     isReading,
     usedBytes,
+    attachedText,
     hasAttachments: attachments.length > 0,
     // The endpoint's contract. Always an array, whichever mode built it, so the
     // request shape cannot depend on which form the person filled in.
     payloadFiles: useMemo(
-      () => attachments.map((attachment) => ({ name: attachment.name, mimeType: attachment.mimeType, data: attachment.data })),
+      () => attachments
+        .filter((attachment) => attachment.data)
+        .map((attachment) => ({ name: attachment.name, mimeType: attachment.mimeType, data: attachment.data })),
       [attachments]
     ),
     addFiles,

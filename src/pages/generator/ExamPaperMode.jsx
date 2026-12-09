@@ -12,6 +12,7 @@ import {
   MAX_AI_SOURCE_TEXT_LENGTH,
   MAX_REVIEWER_QUESTIONS,
   checkAiRateLimit,
+  combineSourceText,
   countAnswerProvenance,
   formatBytes,
   getFriendlyGenerationError,
@@ -53,6 +54,7 @@ export default function ExamPaperMode({
   const { configured, session, user } = useAuth();
   const {
     attachments,
+    attachedText,
     notes,
     setNotes,
     errors: uploadErrors,
@@ -77,7 +79,7 @@ export default function ExamPaperMode({
   const [message, setMessage] = useState("");
   const [isSaving, setIsSaving] = useState(false);
 
-  const sourceText = notes.trim().slice(0, MAX_AI_SOURCE_TEXT_LENGTH);
+  const sourceText = combineSourceText(notes, attachedText);
   const signInError = getSignInError({ configured, session });
   const selectedAnswerOption = EXAM_ANSWER_OPTIONS.find((option) => option.value === answerSource);
   // Upload problems are reported by the upload field itself, next to the control
@@ -179,7 +181,7 @@ export default function ExamPaperMode({
     } catch (error) {
       logClientError("import-exam-paper", error, {
         answerSource,
-        hasUploadedFile: payloadFiles.length > 0,
+        hasUploadedFile: attachments.length > 0,
         sourceLength: sourceText.length
       });
       setMessage("");
@@ -270,10 +272,10 @@ export default function ExamPaperMode({
           label="Exam paper"
           uploadTitle="Upload the exam paper"
           hint="PDF, image, or TXT, MD, CSV, JSON — click to browse or drag files here. Photograph the pages, or attach the PDF. Up to six files."
-          emptyHint="A paper that runs to several pages can be attached as several photos, in page order. Include the answer key pages if you chose to use the paper's own answers."
+          emptyHint="A paper that runs to several pages can be attached as several photos, in page order. Text files are included as source without filling Paper text. Include the answer key pages if you chose to use the paper's own answers."
           notesLabel="Paper text"
           notesPlaceholder="Optional: paste the paper's questions here, or use this instead of uploading a file."
-          notesHint={`Pasted text is sent alongside the attached files, never instead of them. ${MAX_AI_SOURCE_TEXT_LENGTH.toLocaleString()} characters max.`}
+          notesHint={`Pasted text and text-file content are sent alongside the attached files, never instead of them. ${MAX_AI_SOURCE_TEXT_LENGTH.toLocaleString()} characters max.`}
           attachments={attachments}
           notes={notes}
           setNotes={setNotes}

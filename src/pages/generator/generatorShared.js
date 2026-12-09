@@ -28,6 +28,14 @@ export const MAX_SOURCE_FILES = 6;
 export const MAX_AI_SOURCE_TEXT_LENGTH = 45000;
 export const MIN_EXTRACTED_TEXT_LENGTH = 100;
 
+export function combineSourceText(notes, attachedText = "") {
+  return [notes, attachedText]
+    .map((text) => String(text || "").trim())
+    .filter(Boolean)
+    .join("\n\n")
+    .slice(0, MAX_AI_SOURCE_TEXT_LENGTH);
+}
+
 // Providers downscale an image before reading it, so sending a 12 MP phone photo at
 // full size spends the upload budget to arrive at the same pixels. Capping the long
 // edge also sharpens small type, which is what a page of notes is made of.

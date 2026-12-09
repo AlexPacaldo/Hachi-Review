@@ -866,6 +866,20 @@ section("attachments are pooled, trimmed, and capped");
   check("an empty array yields nothing", normalizeAttachments({ files: [] }), []);
 }
 
+section("attached text is sent as source without becoming notes");
+{
+  const { combineSourceText, MAX_AI_SOURCE_TEXT_LENGTH } = await import(
+    pathToFileURL(new URL("../src/pages/generator/generatorShared.js", import.meta.url).pathname.replace(/^\//, "")).href
+  );
+
+  check("manual notes and text-file content reach the AI together",
+    combineSourceText("My notes", "Contents of module.txt:\nFile content"),
+    "My notes\n\nContents of module.txt:\nFile content");
+  check("the combined source respects the shared character limit",
+    combineSourceText("x".repeat(MAX_AI_SOURCE_TEXT_LENGTH), "file"),
+    "x".repeat(MAX_AI_SOURCE_TEXT_LENGTH));
+}
+
 section("the exam import prompt says the two answer sources apart");
 {
   const { buildExamImportPrompt } = await import(

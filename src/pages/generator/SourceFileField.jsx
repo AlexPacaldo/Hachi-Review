@@ -11,6 +11,7 @@ import {
 const KIND_ICONS = {
   image: ImageIcon,
   pdf: FileText,
+  text: FileText,
   upload: Paperclip
 };
 
@@ -114,7 +115,9 @@ export default function SourceFileField({
                     )}
                     <span className="attachment-name" title={attachment.name}>{attachment.name}</span>
                     <span className="attachment-meta">
-                      {formatBytes(attachment.size)}
+                      {attachment.kind === "text"
+                        ? `${formatBytes(attachment.originalSize)} · text source`
+                        : formatBytes(attachment.size)}
                       {wasResized ? ` (resized from ${formatBytes(attachment.originalSize)})` : ""}
                       {attachment.width ? ` \u00b7 ${attachment.width}\u00d7${attachment.height}` : ""}
                     </span>
