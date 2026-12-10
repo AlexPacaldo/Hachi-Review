@@ -9965,6 +9965,63 @@ strong {
   line-height: 1.5;
 }
 
+.reviewer-json-import[open] {
+  display: grid;
+  gap: 14px;
+}
+
+.reviewer-json-import[open] summary {
+  margin-bottom: 0;
+}
+
+.reviewer-json-file-field {
+  display: grid;
+  gap: 8px;
+  font-weight: 800;
+}
+
+.reviewer-json-file-field input {
+  width: 100%;
+  padding: 10px;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+
+.reviewer-json-preview {
+  display: grid;
+  gap: 10px;
+  padding: 14px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+}
+
+.reviewer-json-preview ul {
+  display: grid;
+  gap: 5px;
+  max-height: 220px;
+  margin: 0;
+  padding-left: 20px;
+  overflow: auto;
+  color: var(--muted);
+}
+
+.reviewer-json-error,
+.reviewer-json-success {
+  margin: 0;
+  font-weight: 800;
+}
+
+.reviewer-json-error {
+  color: var(--danger);
+}
+
+.reviewer-json-success {
+  color: var(--success);
+}
+
 @media (max-width: 899px) {
   .generator-page {
     width: min(100% - 28px, 1180px);

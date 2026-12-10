@@ -6,6 +6,7 @@ import { validateReviewer } from "../data/reviewerRegistry.js";
 import { clearGeneratorDraft, getGeneratorDraft, saveGeneratorDraft } from "../utils/storageUtils.js";
 import { inferQuestionStyle } from "../utils/quizUtils.js";
 import ExamPaperMode from "./generator/ExamPaperMode.jsx";
+import ReviewerJsonImporter from "./generator/ReviewerJsonImporter.jsx";
 import StudyMaterialMode from "./generator/StudyMaterialMode.jsx";
 import {
   DEFAULT_EXAM_INSTRUCTIONS,
@@ -428,6 +429,13 @@ export default function Generator() {
               <p>Attach up to 6 files, with a total size of 3 MB per request. PDFs that fit the limit are sent as files first; their text is extracted only if the AI cannot read them. Larger files must be split or compressed. Notes can be up to 45,000 characters and a reviewer can have up to 150 questions. AI generation allows 8 requests every 10 minutes per signed-in account. Saving a reviewer and taking a quiz work without an account.</p>
             </details>
           </div>
+
+          <ReviewerJsonImporter
+            configured={configured}
+            user={user}
+            saveOfflineCopy={saveOfflineCopy}
+            isOnline={isOnline}
+          />
 
           {errors.length ? (
             <div className="generator-errors" role="alert">
