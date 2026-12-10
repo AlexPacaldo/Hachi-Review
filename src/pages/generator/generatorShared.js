@@ -1,4 +1,7 @@
 import { getQuestionStyle } from "../../utils/quizUtils.js";
+import { MAX_REVIEWER_QUESTIONS } from "../../utils/reviewerLimits.js";
+
+export { MAX_REVIEWER_QUESTIONS };
 
 // Everything the two generator modes have in common. The page shell owns the mode
 // switch and the manual builder; each mode owns its own form. Anything both modes
@@ -61,8 +64,6 @@ export const MORE_QUESTION_COUNT_OPTIONS = [
   { value: "50", label: "+50" }
 ];
 export const QUESTION_STYLES = ["scenario", "direct"];
-export const MAX_REVIEWER_QUESTIONS = 150;
-
 export const DEFAULT_INSTRUCTIONS = "Select the best answer for each question.";
 export const DEFAULT_EXAM_INSTRUCTIONS = "Answer every item, then check the explanations to see what you missed.";
 

@@ -8,6 +8,7 @@ import { useAuth } from "../contexts/AuthContext.jsx";
 import { useReviewer } from "../hooks/useReviewer.js";
 import { countNegativeStemQuestions, createQuizSession, findChoiceBalanceIssues, getQuestionDifficulty, getQuestionStyle, getQuestionTypeOptions, getReviewerStyleCounts, getStoredQuestionTypes } from "../utils/quizUtils.js";
 import { clearQuizProgress, getLatestAttempt, loadQuizProgress, markStudyDay, saveQuizProgress } from "../utils/storageUtils.js";
+import { getReviewerQuestionCountRange } from "../utils/reviewerLimits.js";
 import { pushRemovedProgressToCloud, scheduleProgressSync, scheduleStudyDaySync } from "../services/syncEngine.js";
 import hachiDogCurious from "../assets/hachi-dog-curious.gif";
 import hachiDogExcited from "../assets/hachi-dog-excited.gif";
@@ -94,9 +95,8 @@ export default function ReviewerSetup() {
   const mistakeIds = latestAttempt?.incorrectQuestionIds || [];
 
   const totalQuestions = reviewer?.questions?.length || 0;
-  const questionCountMin = Math.min(10, totalQuestions);
-  const questionCountMax = Math.max(questionCountMin, Math.min(100, totalQuestions));
-  const defaultQuestionCount = Math.min(Math.max(questionCountMin, totalQuestions <= 10 ? totalQuestions : 10), questionCountMax);
+  const { minimum: questionCountMin, maximum: questionCountMax } = getReviewerQuestionCountRange(totalQuestions);
+  const defaultQuestionCount = questionCountMax;
 
   // Flashcards are their own Quiz Mode, so they are not a per-question-type choice.
   const questionTypeOptions = useMemo(() => (reviewer ? getQuestionTypeOptions(reviewer).filter((type) => type !== "flashcard") : []), [reviewer]);
