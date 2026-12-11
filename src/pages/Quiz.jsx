@@ -438,7 +438,7 @@ export default function Quiz() {
       </section>
 
       <ProgressBar
-        value={isPractice ? practiceResolved : session.currentIndex + 1}
+        value={isPractice ? practiceMastered : session.currentIndex + 1}
         max={isPractice ? practiceTotal : session.questions.length}
         label="Quiz progress"
       />
