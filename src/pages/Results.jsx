@@ -77,7 +77,7 @@ export default function Results() {
               <strong>{attempt.practiceStats.initiallyMissed ?? 0}</strong>
             </div>
             <div>
-              <span>Fixed During Practice</span>
+              <span>Mastered During Practice</span>
               <strong>{attempt.practiceStats.masteredAfterRetry ?? 0}</strong>
             </div>
             <div>

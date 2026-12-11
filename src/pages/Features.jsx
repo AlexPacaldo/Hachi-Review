@@ -11,7 +11,7 @@ const GENERATOR_TYPES = [
 const GENERATOR_COUNTS = ["20", "50", "75", "100", "Comprehensive"];
 
 const QUIZ_MODES = [
-  ["Practice Mode", "Every answer is checked and explained as you go, and a question you miss comes back later in the same quiz until you get it right. The mode to use while you are still learning the material."],
+  ["Practice Mode", "Every answer is checked and explained as you go, and a question you miss comes back later in the same quiz until you answer it correctly three times in a row. The mode to use while you are still learning the material."],
   ["Exam Mode", "Answer, go back, change your mind if you need to, and see nothing until you submit. The closest thing Hachi has to the real thing."],
   ["Timed Mode", "Exam mode with a countdown that submits automatically when it reaches zero. Useful for finding out how much you can actually finish."],
   ["Mistakes-Only Mode", "Only the questions you got wrong in your most recent completed attempt. By far the highest-value session in the app once you have taken something once already."],

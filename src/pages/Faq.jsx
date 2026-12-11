@@ -53,7 +53,7 @@ const QUESTIONS = [
   {
     question: "What is the difference between the five quiz modes?",
     answer: [
-      "Practice checks and explains each answer as you go and brings missed questions back later in the same quiz. Exam lets you change your answers and shows nothing until you submit. Timed is Exam with a countdown. Mistakes-Only replays just what you got wrong in your last attempt. Flashcard shows the answer after the prompt and asks you to judge yourself.",
+      "Practice checks and explains each answer as you go and brings missed questions back later in the same quiz until you answer them correctly three times in a row. Exam lets you change your answers and shows nothing until you submit. Timed is Exam with a countdown. Mistakes-Only replays just what you got wrong in your last attempt. Flashcard shows the answer after the prompt and asks you to judge yourself.",
       "All five keep your progress. The one that repays the effort is Mistakes-Only, once you have taken something once already. <Link to=\"/features\">The features page</Link> walks through each one in detail."
     ]
   },

@@ -171,7 +171,7 @@ export default function Quiz() {
 
   const answeredCount = useMemo(() => (session ? Object.values(session.answers).filter((answer) => String(answer || "").trim()).length : 0), [session]);
   const isPractice = mode === "practice" && session?.practice;
-  const practiceResolved = isPractice ? countResolved(session.practice) : 0;
+  const practiceMastered = isPractice ? countResolved(session.practice) : 0;
   const practiceTotal = isPractice ? session.originalQuestionCount || session.questions.length : 0;
   const currentIsRetry = isPractice && Boolean(session.entryMeta?.[session.currentIndex]?.retry);
 
@@ -417,10 +417,10 @@ export default function Quiz() {
           <p className="eyebrow">{session.subject}</p>
           <h1>
             {isPractice
-              ? `${practiceResolved} of ${practiceTotal} answered`
+              ? `${practiceMastered} of ${practiceTotal} mastered`
               : `Question ${session.currentIndex + 1} of ${session.questions.length}`}
           </h1>
-          {currentIsRetry ? <p className="retry-notice">Encore! You got this one wrong earlier — try it again!</p> : null}
+          {currentIsRetry ? <p className="retry-notice">Encore! Get this one right three times in a row to master it.</p> : null}
         </div>
         <div className="quiz-meta">
           {mode === "timed" ? <span className={`timer ${remainingTime === 0 ? "danger" : ""}`}>{formatDuration(remainingTime)}</span> : null}

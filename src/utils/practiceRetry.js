@@ -1,9 +1,10 @@
 // Practice Mode's adaptive retry. One continuous quiz: a missed question goes
-// into a pending pool, reappears a few questions later, and only leaves once it
-// has been answered correctly. It never becomes a second round.
+// into a pending pool and reappears a few questions later until it is answered
+// correctly on three consecutive retries. It never becomes a second round.
 
 const MIN_RETRY_GAP = 3; // questions later the retry becomes due
 const MAX_RETRY_GAP = 5;
+const MASTERED_RETRY_STREAK = 3;
 
 export function createPracticeTracker() {
   return { stats: {}, pending: [], totalRetries: 0 };
@@ -14,6 +15,7 @@ function ensureStat(tracker, questionId, topic) {
     tracker.stats[questionId] = {
       incorrectCount: 0,
       correctCount: 0,
+      correctRetryStreak: 0,
       retryCount: 0,
       mastered: false,
       resolved: false,
@@ -34,10 +36,10 @@ function bumpStat(tracker, questionId, topic, patch) {
   return { ...tracker, stats };
 }
 
-// Recorded the moment an answer is checked, so a correct answer on the first
-// try counts as resolved, and a correct retry counts as mastered. The first
-// answer is kept as well, because the attempt's own answers map ends up holding
-// the last one, which is correct for every question the retries fixed.
+// Recorded the moment an answer is checked. A first-try correct answer is
+// resolved immediately; a missed question needs three consecutive correct
+// retries. The first answer is kept because the attempt's answers map holds the
+// last answer, which may be correct even when the first one was not.
 export function recordPracticeOutcome(tracker, question, isCorrect, isRetry, currentIndex, answer = null) {
   const questionId = question?.id;
   if (!questionId) return tracker;
@@ -46,13 +48,25 @@ export function recordPracticeOutcome(tracker, question, isCorrect, isRetry, cur
   const firstTry = isRetry ? {} : { firstTryAnswer: answer };
 
   if (isCorrect) {
-    return bumpStat(tracker, questionId, question.topic, {
+    const correctRetryStreak = isRetry ? (stat.correctRetryStreak || 0) + 1 : 0;
+    const mastered = stat.mastered || (isRetry && correctRetryStreak >= MASTERED_RETRY_STREAK);
+    const updated = bumpStat(tracker, questionId, question.topic, {
       ...firstTry,
       correctCount: stat.correctCount + 1,
-      resolved: true,
-      mastered: stat.mastered || isRetry,
+      correctRetryStreak,
+      resolved: isRetry ? mastered : true,
+      mastered: mastered || (!isRetry && !stat.everMissed),
       ...(isRetry ? {} : { firstTryCorrect: true })
     });
+
+    if (!isRetry || mastered) return updated;
+
+    const withoutThis = updated.pending.filter((entry) => entry.id !== questionId);
+    const gap = MIN_RETRY_GAP + Math.floor(Math.random() * (MAX_RETRY_GAP - MIN_RETRY_GAP + 1));
+    return {
+      ...updated,
+      pending: [...withoutThis, { id: questionId, incorrectCount: stat.incorrectCount, eligibleAt: currentIndex + gap }]
+    };
   }
 
   const incorrectCount = stat.incorrectCount + 1;
@@ -64,7 +78,15 @@ export function recordPracticeOutcome(tracker, question, isCorrect, isRetry, cur
       { ...tracker, pending: withoutThis },
       questionId,
       question.topic,
-      { ...firstTry, incorrectCount, everMissed: true, ...(isRetry ? {} : { firstTryCorrect: false }) }
+      {
+        ...firstTry,
+        incorrectCount,
+        correctRetryStreak: 0,
+        resolved: false,
+        mastered: false,
+        everMissed: true,
+        ...(isRetry ? {} : { firstTryCorrect: false })
+      }
     ),
     pending: [...withoutThis, { id: questionId, incorrectCount, eligibleAt: currentIndex + gap }]
   };
